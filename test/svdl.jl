@@ -66,6 +66,17 @@ Random.seed!(1234567)
         end
     end
 end
+# Complex Lanczos bases have a real projected bidiagonal (#331).
+@testset "Complex rectangular matrix, method=$method" for method in (:ritz, :harmonic)
+    rng = MersenneTwister(331)
+    A = randn(rng, ComplexF64, 40, 60)
+    v0 = normalize!(randn(rng, ComplexF64, size(A, 2)))
+    F, _ = svdl(A; nsv=3, v0=v0, vecs=:both, method=method, tol=1e-12, reltol=1e-12)
+    S = Diagonal(F.S)
+    @test F.S ≈ svdvals(A)[1:3]
+    @test A * F.V ≈ F.U * S rtol=1e-6
+    @test A' * F.U ≈ F.V * S rtol=1e-6
+end
 end #svdl
 
 @testset "BrokenArrowBidiagonal" begin

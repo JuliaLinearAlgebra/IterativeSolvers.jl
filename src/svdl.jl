@@ -184,13 +184,16 @@ function svdl_method!(log::ConvergenceHistory, A, l::Int=min(6, size(A,1)); k::I
     L = build(log, A, v0, k)
 
     iter = 0
-    local F
+    Tr = eltype(L.B)
+    local F, P, Q
     for iter in 1:maxiter
         nextiter!(log)
 
         #@assert size(L.B) == (k, k)
-        F = svd(L.B)::LinearAlgebra.SVD{eltype(v0), typeof(real(one(eltype(v0)))), Matrix{eltype(v0)}}
-        iter==1 && @assert eltype(F)==eltype(v0)
+        # Reconstruct the singular vectors in the bases of this projected SVD, before restart.
+        P = vecs in (:left, :both) ? L.P : nothing
+        Q = vecs in (:right, :both) ? L.Q : nothing
+        F = svd(L.B)::LinearAlgebra.SVD{Tr, Tr, Matrix{Tr}}
         if method == :ritz
             thickrestart!(A, L, F, j)
         elseif method == :harmonic
@@ -228,13 +231,13 @@ function svdl_method!(log::ConvergenceHistory, A, l::Int=min(6, size(A,1)); k::I
     m, n = size(A)
 
     leftvecs = if vecs == :left || vecs == :both
-        L.P*view(F.U, :, 1:l)
+        P*view(F.U, :, 1:l)
     else
         zeros(eltype(v0), m, 0)
     end
 
     rightvecs = if vecs == :right || vecs == :both
-        (view(L.Q, :, 1:size(L.Q,2)-1)*view(F.V, :, 1:l))'
+        (view(Q, :, 1:size(Q,2)-1)*view(F.V, :, 1:l))'
     else
         zeros(eltype(v0), 0, n)
     end
@@ -438,8 +441,8 @@ function harmonicrestart!(A, L::PartialFactorization{T,Tr},
     #Take k largest triplets
     Σ = (F2.S::Vector{Tr})[1:k]
     U = F0.U*view(F2.U,:,1:k)
-    M = Matrix{T}(I, m+1, m+1)
-    M[1:m, 1:m] = F0.V::Union{Matrix{T}, Adjoint{T,Matrix{T}}}
+    M = Matrix{Tr}(I, m+1, m+1)
+    M[1:m, 1:m] = F0.V
     M = M * F2.V
     Mend = M[end, 1:k]
     #Compute scaled residual from the harmonic Ritz problem
@@ -458,9 +461,9 @@ function harmonicrestart!(A, L::PartialFactorization{T,Tr},
         else rethrow(exc) end
     end::Vector{Tr}
     r .*= L.β
-    M::Matrix{T} = view(M,1:m, :) + r*view(M,m+1:m+1,:)
+    M = view(M,1:m, :) + r*view(M,m+1:m+1,:)
 
-    M2 = zeros(T, m+1, k+1)
+    M2 = zeros(Tr, m+1, k+1)
     M2[1:m, 1:k] = M[:,1:k]
     M2[1:m, k+1] = -r
     M2[m+1, k+1] = 1
